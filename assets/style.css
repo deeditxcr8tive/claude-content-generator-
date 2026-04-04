@@ -162,6 +162,7 @@ select.ccg-input { cursor: pointer; }
     margin-top: 5px;
 }
 .ccg-hint a { color: #333; }
+.ccg-hint-auto:not(:empty) { color: var(--ccg-accent); }
 
 .ccg-row {
     display: grid;

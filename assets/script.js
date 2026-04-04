@@ -26,6 +26,34 @@
         $('#ccg-spinner').css('border-top-color', '#111');
     }
 
+    // ── Category → Tone auto-mapping ─────────────────────────────────────────
+    const CCG_CATEGORY_TONE = [
+        { keywords: ['akademik', 'academic', 'thesis', 'tesis', 'research', 'kajian', 'ilmiah', 'scholarly'], tone: 'academic and formal' },
+        { keywords: ['tips', 'tutorial', 'guide', 'panduan', 'cara', 'how-to', 'howto', 'diy'], tone: 'conversational and friendly' },
+        { keywords: ['news', 'berita', 'update', 'terkini', 'semasa', 'latest'], tone: 'professional and informative' },
+        { keywords: ['review', 'ulasan', 'comparison', 'perbandingan', ' vs '], tone: 'persuasive and compelling' },
+    ];
+
+    $('#ccg-category').on('change', function () {
+        const catText = $(this).find('option:selected').text().toLowerCase().trim();
+        const $tone   = $('#ccg-tone');
+        const $hint   = $('#ccg-tone-auto-hint');
+
+        if (!catText || catText === '— uncategorized —') {
+            $hint.text('');
+            return;
+        }
+
+        for (const rule of CCG_CATEGORY_TONE) {
+            if (rule.keywords.some(function (kw) { return catText.indexOf(kw) !== -1; })) {
+                $tone.val(rule.tone);
+                $hint.text('Auto-set from category — you can still change this.');
+                return;
+            }
+        }
+        $hint.text('');
+    });
+
     // ── Generate ──────────────────────────────────────────────────────────────
     $('#ccg-generate-btn').on('click', function () {
         const topic    = $('#ccg-topic').val().trim();

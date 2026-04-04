@@ -3,14 +3,14 @@
  * Plugin Name: Claude Content Generator
  * Plugin URI:  https://offgrid.design
  * Description: Generate SEO-optimised articles using Claude AI and publish directly to WordPress with Yoast SEO fields.
- * Version:     1.1.0
+ * Version:     1.2.0
  * Author:      OFFGRID
  * License:     GPL2
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'CCG_VERSION', '1.1.0' );
+define( 'CCG_VERSION', '1.2.0' );
 define( 'CCG_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CCG_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
@@ -239,6 +239,7 @@ function ccg_generator_page() {
                         <option value="academic and formal">Academic & Formal</option>
                         <option value="persuasive and compelling">Persuasive & Compelling</option>
                     </select>
+                    <span id="ccg-tone-auto-hint" class="ccg-hint ccg-hint-auto"></span>
                 </div>
 
                 <div class="ccg-field">

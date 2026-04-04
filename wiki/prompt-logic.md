@@ -27,7 +27,7 @@ All generation happens server-side in `ccg_ajax_generate()`. No streaming — a 
 | `academic and formal` | Academic & Formal |
 | `persuasive and compelling` | Persuasive & Compelling |
 
-## Category-Aware Tone (v1.1.0)
+## Category-Aware Tone (v1.1.0 / enhanced v1.2.0)
 
 When a category is selected, the category **name** (not ID) is resolved server-side via `get_term()` and injected into the prompt as a `Category:` line.
 
@@ -37,6 +37,19 @@ Claude is instructed to adapt writing style based on the category name:
 - `Tips` / `Tutorial` → practical and conversational
 - `News` / `Berita` → neutral and factual
 - `Review` → evaluative and balanced
+
+### v1.2.0 — JS Auto-Tone
+
+Since v1.2.0, the **Tone dropdown auto-updates** in the browser when the user selects a category. Mapping is done client-side by keyword-matching the category name (case-insensitive):
+
+| Category keyword(s) | Auto-set tone |
+|---|---|
+| `akademik`, `academic`, `thesis`, `tesis`, `research`, `kajian`, `ilmiah`, `scholarly` | Academic & Formal |
+| `tips`, `tutorial`, `guide`, `panduan`, `cara`, `how-to`, `howto`, `diy` | Conversational & Friendly |
+| `news`, `berita`, `update`, `terkini`, `semasa`, `latest` | Professional & Informative |
+| `review`, `ulasan`, `comparison`, `perbandingan`, `vs` | Persuasive & Compelling |
+
+A yellow hint — *"Auto-set from category — you can still change this."* — appears below the Tone dropdown when auto-mapping fires. The user can manually override the tone at any time before generating.
 
 The explicit `tone` field still applies — category provides additional context rather than overriding tone. If both are present, Claude weighs them together.
 
