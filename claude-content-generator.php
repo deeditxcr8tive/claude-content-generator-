@@ -32,7 +32,7 @@ function ccg_providers() {
         'claude-haiku'  => [ 'label' => 'Claude Haiku 4.5',   'group' => 'Claude (Anthropic)' ],
         'gpt-4o-mini'   => [ 'label' => 'GPT-4o mini',        'group' => 'OpenAI' ],
         'gpt-4o'        => [ 'label' => 'GPT-4o',             'group' => 'OpenAI' ],
-        'gemini-flash'  => [ 'label' => 'Gemini 1.5 Flash',   'group' => 'Google (Free tier available)' ],
+        'gemini-flash'  => [ 'label' => 'Gemini 2.0 Flash',   'group' => 'Google (Free tier available)' ],
     ];
 }
 
@@ -99,7 +99,7 @@ function ccg_call_provider( $prompt, $provider ) {
             $api_key = get_option( 'ccg_gemini_key', '' );
             if ( ! $api_key ) return [ 'error' => 'Gemini API key not configured.' ];
 
-            $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' . $api_key;
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' . $api_key;
 
             $response = wp_remote_post( $url, [
                 'timeout' => 120,
