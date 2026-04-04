@@ -3,23 +3,122 @@
  * Plugin Name: Claude Content Generator
  * Plugin URI:  https://offgrid.design
  * Description: Generate SEO-optimised articles using Claude AI and publish directly to WordPress with Yoast SEO fields.
- * Version:     1.3.0
+ * Version:     1.4.0
  * Author:      OFFGRID
  * License:     GPL2
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'CCG_VERSION', '1.3.0' );
+define( 'CCG_VERSION', '1.4.0' );
 define( 'CCG_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CCG_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
 // ─── Activation ──────────────────────────────────────────────────────────────
 register_activation_hook( __FILE__, 'ccg_activate' );
 function ccg_activate() {
+    add_option( 'ccg_provider', 'claude-sonnet' );
     add_option( 'ccg_api_key', '' );
+    add_option( 'ccg_openai_key', '' );
+    add_option( 'ccg_gemini_key', '' );
     add_option( 'ccg_default_status', 'draft' );
     add_option( 'ccg_default_language', 'English' );
+}
+
+// ─── Provider config ─────────────────────────────────────────────────────────
+function ccg_providers() {
+    return [
+        'claude-sonnet' => [ 'label' => 'Claude Sonnet 4.6',  'group' => 'Claude (Anthropic)' ],
+        'claude-haiku'  => [ 'label' => 'Claude Haiku 4.5',   'group' => 'Claude (Anthropic)' ],
+        'gpt-4o-mini'   => [ 'label' => 'GPT-4o mini',        'group' => 'OpenAI' ],
+        'gpt-4o'        => [ 'label' => 'GPT-4o',             'group' => 'OpenAI' ],
+        'gemini-flash'  => [ 'label' => 'Gemini 1.5 Flash',   'group' => 'Google (Free tier available)' ],
+    ];
+}
+
+// ─── AI API router ────────────────────────────────────────────────────────────
+function ccg_call_provider( $prompt, $provider ) {
+    switch ( $provider ) {
+
+        case 'claude-sonnet':
+        case 'claude-haiku': {
+            $api_key = get_option( 'ccg_api_key', '' );
+            if ( ! $api_key ) return [ 'error' => 'Claude API key not configured.' ];
+
+            $model = ( $provider === 'claude-haiku' )
+                ? 'claude-haiku-4-5-20251001'
+                : 'claude-sonnet-4-6';
+
+            $response = wp_remote_post( 'https://api.anthropic.com/v1/messages', [
+                'timeout' => 120,
+                'headers' => [
+                    'x-api-key'         => $api_key,
+                    'anthropic-version' => '2023-06-01',
+                    'content-type'      => 'application/json',
+                ],
+                'body' => wp_json_encode([
+                    'model'      => $model,
+                    'max_tokens' => 4000,
+                    'messages'   => [ [ 'role' => 'user', 'content' => $prompt ] ],
+                ]),
+            ]);
+
+            if ( is_wp_error( $response ) ) return [ 'error' => 'Request failed: ' . $response->get_error_message() ];
+            $body = json_decode( wp_remote_retrieve_body( $response ), true );
+            if ( isset( $body['error'] ) ) return [ 'error' => 'Claude error: ' . $body['error']['message'] ];
+            return [ 'text' => $body['content'][0]['text'] ?? '' ];
+        }
+
+        case 'gpt-4o-mini':
+        case 'gpt-4o': {
+            $api_key = get_option( 'ccg_openai_key', '' );
+            if ( ! $api_key ) return [ 'error' => 'OpenAI API key not configured.' ];
+
+            $model = ( $provider === 'gpt-4o' ) ? 'gpt-4o' : 'gpt-4o-mini';
+
+            $response = wp_remote_post( 'https://api.openai.com/v1/chat/completions', [
+                'timeout' => 120,
+                'headers' => [
+                    'Authorization' => 'Bearer ' . $api_key,
+                    'content-type'  => 'application/json',
+                ],
+                'body' => wp_json_encode([
+                    'model'      => $model,
+                    'max_tokens' => 4000,
+                    'messages'   => [ [ 'role' => 'user', 'content' => $prompt ] ],
+                ]),
+            ]);
+
+            if ( is_wp_error( $response ) ) return [ 'error' => 'Request failed: ' . $response->get_error_message() ];
+            $body = json_decode( wp_remote_retrieve_body( $response ), true );
+            if ( isset( $body['error'] ) ) return [ 'error' => 'OpenAI error: ' . $body['error']['message'] ];
+            return [ 'text' => $body['choices'][0]['message']['content'] ?? '' ];
+        }
+
+        case 'gemini-flash': {
+            $api_key = get_option( 'ccg_gemini_key', '' );
+            if ( ! $api_key ) return [ 'error' => 'Gemini API key not configured.' ];
+
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' . $api_key;
+
+            $response = wp_remote_post( $url, [
+                'timeout' => 120,
+                'headers' => [ 'content-type' => 'application/json' ],
+                'body'    => wp_json_encode([
+                    'contents'       => [ [ 'parts' => [ [ 'text' => $prompt ] ] ] ],
+                    'generationConfig' => [ 'maxOutputTokens' => 4000 ],
+                ]),
+            ]);
+
+            if ( is_wp_error( $response ) ) return [ 'error' => 'Request failed: ' . $response->get_error_message() ];
+            $body = json_decode( wp_remote_retrieve_body( $response ), true );
+            if ( isset( $body['error'] ) ) return [ 'error' => 'Gemini error: ' . $body['error']['message'] ];
+            return [ 'text' => $body['candidates'][0]['content']['parts'][0]['text'] ?? '' ];
+        }
+
+        default:
+            return [ 'error' => 'Unknown provider.' ];
+    }
 }
 
 // ─── Register Yoast meta fields in REST ──────────────────────────────────────
@@ -85,15 +184,21 @@ function ccg_enqueue_scripts( $hook ) {
 // ─── Settings page ───────────────────────────────────────────────────────────
 function ccg_settings_page() {
     if ( isset( $_POST['ccg_save_settings'] ) && check_admin_referer( 'ccg_settings' ) ) {
-        update_option( 'ccg_api_key', sanitize_text_field( $_POST['ccg_api_key'] ) );
-        update_option( 'ccg_default_status', sanitize_text_field( $_POST['ccg_default_status'] ) );
+        update_option( 'ccg_provider',      sanitize_text_field( $_POST['ccg_provider'] ) );
+        update_option( 'ccg_api_key',       sanitize_text_field( $_POST['ccg_api_key'] ) );
+        update_option( 'ccg_openai_key',    sanitize_text_field( $_POST['ccg_openai_key'] ) );
+        update_option( 'ccg_gemini_key',    sanitize_text_field( $_POST['ccg_gemini_key'] ) );
+        update_option( 'ccg_default_status',   sanitize_text_field( $_POST['ccg_default_status'] ) );
         update_option( 'ccg_default_language', sanitize_text_field( $_POST['ccg_default_language'] ) );
         echo '<div class="ccg-notice success">✓ Settings saved.</div>';
     }
-    $api_key  = get_option( 'ccg_api_key', '' );
-    $status   = get_option( 'ccg_default_status', 'draft' );
-    $language = get_option( 'ccg_default_language', 'English' );
-    $masked   = $api_key ? substr( $api_key, 0, 8 ) . str_repeat( '•', 32 ) : '';
+    $provider    = get_option( 'ccg_provider', 'claude-sonnet' );
+    $api_key     = get_option( 'ccg_api_key', '' );
+    $openai_key  = get_option( 'ccg_openai_key', '' );
+    $gemini_key  = get_option( 'ccg_gemini_key', '' );
+    $status      = get_option( 'ccg_default_status', 'draft' );
+    $language    = get_option( 'ccg_default_language', 'English' );
+    $providers   = ccg_providers();
     ?>
     <div class="ccg-wrap">
         <div class="ccg-header">
@@ -106,14 +211,56 @@ function ccg_settings_page() {
 
         <form method="POST" class="ccg-card">
             <?php wp_nonce_field( 'ccg_settings' ); ?>
+
+            <h3 class="ccg-section-title">AI Provider</h3>
             <div class="ccg-field">
-                <label>Claude API Key</label>
+                <label>Active Provider</label>
+                <select name="ccg_provider" class="ccg-input">
+                    <?php
+                    $groups = [];
+                    foreach ( $providers as $key => $p ) {
+                        $groups[ $p['group'] ][ $key ] = $p['label'];
+                    }
+                    foreach ( $groups as $group => $options ) :
+                    ?>
+                    <optgroup label="<?php echo esc_attr( $group ); ?>">
+                        <?php foreach ( $options as $key => $label ) : ?>
+                        <option value="<?php echo esc_attr( $key ); ?>" <?php selected( $provider, $key ); ?>>
+                            <?php echo esc_html( $label ); ?>
+                        </option>
+                        <?php endforeach; ?>
+                    </optgroup>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <h3 class="ccg-section-title">API Keys</h3>
+            <div class="ccg-field">
+                <label>Claude API Key <span class="ccg-opt">(Anthropic)</span></label>
                 <input type="password" name="ccg_api_key"
                     placeholder="sk-ant-api03-..."
                     value="<?php echo esc_attr( $api_key ); ?>"
                     class="ccg-input" autocomplete="off" />
-                <span class="ccg-hint">Get your key at <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a></span>
+                <span class="ccg-hint">console.anthropic.com → API Keys</span>
             </div>
+            <div class="ccg-field">
+                <label>OpenAI API Key <span class="ccg-opt">(GPT-4o / GPT-4o mini)</span></label>
+                <input type="password" name="ccg_openai_key"
+                    placeholder="sk-..."
+                    value="<?php echo esc_attr( $openai_key ); ?>"
+                    class="ccg-input" autocomplete="off" />
+                <span class="ccg-hint">platform.openai.com → API Keys</span>
+            </div>
+            <div class="ccg-field">
+                <label>Gemini API Key <span class="ccg-opt">(Free tier available)</span></label>
+                <input type="password" name="ccg_gemini_key"
+                    placeholder="AIza..."
+                    value="<?php echo esc_attr( $gemini_key ); ?>"
+                    class="ccg-input" autocomplete="off" />
+                <span class="ccg-hint">aistudio.google.com → Get API Key — free tier: 15 req/min</span>
+            </div>
+
+            <h3 class="ccg-section-title">Defaults</h3>
             <div class="ccg-row">
                 <div class="ccg-field">
                     <label>Default Post Status</label>
@@ -151,9 +298,21 @@ function ccg_settings_page() {
 
 // ─── Generator page ───────────────────────────────────────────────────────────
 function ccg_generator_page() {
-    $api_key = get_option( 'ccg_api_key', '' );
-    $status  = get_option( 'ccg_default_status', 'draft' );
-    $lang    = get_option( 'ccg_default_language', 'English' );
+    $provider    = get_option( 'ccg_provider', 'claude-sonnet' );
+    $api_key     = get_option( 'ccg_api_key', '' );
+    $openai_key  = get_option( 'ccg_openai_key', '' );
+    $gemini_key  = get_option( 'ccg_gemini_key', '' );
+    $status      = get_option( 'ccg_default_status', 'draft' );
+    $lang        = get_option( 'ccg_default_language', 'English' );
+    $providers   = ccg_providers();
+
+    $active_key = match ( $provider ) {
+        'claude-sonnet', 'claude-haiku' => $api_key,
+        'gpt-4o', 'gpt-4o-mini'        => $openai_key,
+        'gemini-flash'                  => $gemini_key,
+        default                         => '',
+    };
+    $provider_label = $providers[ $provider ]['label'] ?? $provider;
 
     $categories = get_categories( ['hide_empty' => false] );
     ?>
@@ -162,13 +321,13 @@ function ccg_generator_page() {
             <div class="ccg-logo">⬡</div>
             <div>
                 <h1>Claude Generator</h1>
-                <p class="ccg-subtitle">AI-powered article generation with SEO</p>
+                <p class="ccg-subtitle">AI-powered article generation with SEO &nbsp;·&nbsp; <span class="ccg-provider-badge"><?php echo esc_html( $provider_label ); ?></span></p>
             </div>
         </div>
 
-        <?php if ( ! $api_key ) : ?>
+        <?php if ( ! $active_key ) : ?>
         <div class="ccg-notice warning">
-            ⚠ API key belum dikonfigurasi. <a href="<?php echo admin_url('admin.php?page=claude-generator-settings'); ?>">Pergi ke Settings →</a>
+            ⚠ API key untuk <strong><?php echo esc_html( $provider_label ); ?></strong> belum dikonfigurasi. <a href="<?php echo admin_url('admin.php?page=claude-generator-settings'); ?>">Pergi ke Settings →</a>
         </div>
         <?php endif; ?>
 
@@ -248,7 +407,7 @@ function ccg_generator_page() {
                         placeholder="e.g. Include statistics, target postgraduate students, mention APA formatting..."></textarea>
                 </div>
 
-                <button id="ccg-generate-btn" class="ccg-btn ccg-btn-full" <?php echo $api_key ? '' : 'disabled'; ?>>
+                <button id="ccg-generate-btn" class="ccg-btn ccg-btn-full" <?php echo $active_key ? '' : 'disabled'; ?>>
                     <span class="ccg-btn-icon">⬡</span>
                     <span class="ccg-btn-text">Generate Article</span>
                 </button>
@@ -329,11 +488,6 @@ function ccg_ajax_generate() {
     // Require either topic+keyword OR a category
     if ( ! $category_id && ( ! $topic || ! $keyword ) ) {
         wp_send_json_error( 'Sila pilih category, atau isi Topic dan Target Keyword.' );
-    }
-
-    $api_key = get_option( 'ccg_api_key', '' );
-    if ( ! $api_key ) {
-        wp_send_json_error( 'Claude API key not configured.' );
     }
 
     // Resolve category name for prompt context
@@ -420,33 +574,14 @@ Return ONLY valid JSON with NO markdown, NO backticks, NO extra text. Exactly th
 PROMPT;
     }
 
-    $response = wp_remote_post( 'https://api.anthropic.com/v1/messages', [
-        'timeout' => 120,
-        'headers' => [
-            'x-api-key'         => $api_key,
-            'anthropic-version' => '2023-06-01',
-            'content-type'      => 'application/json',
-        ],
-        'body' => wp_json_encode([
-            'model'      => 'claude-sonnet-4-20250514',
-            'max_tokens' => 4000,
-            'messages'   => [
-                [ 'role' => 'user', 'content' => $prompt ]
-            ],
-        ]),
-    ]);
+    $provider = get_option( 'ccg_provider', 'claude-sonnet' );
+    $result   = ccg_call_provider( $prompt, $provider );
 
-    if ( is_wp_error( $response ) ) {
-        wp_send_json_error( 'API request failed: ' . $response->get_error_message() );
+    if ( isset( $result['error'] ) ) {
+        wp_send_json_error( $result['error'] );
     }
 
-    $body = json_decode( wp_remote_retrieve_body( $response ), true );
-
-    if ( isset( $body['error'] ) ) {
-        wp_send_json_error( 'Claude API error: ' . $body['error']['message'] );
-    }
-
-    $raw_text = $body['content'][0]['text'] ?? '';
+    $raw_text = $result['text'];
 
     // Strip any accidental markdown fences
     $raw_text = preg_replace( '/^```(?:json)?\s*/i', '', trim( $raw_text ) );
