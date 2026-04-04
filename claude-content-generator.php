@@ -99,7 +99,7 @@ function ccg_call_provider( $prompt, $provider ) {
             $api_key = get_option( 'ccg_gemini_key', '' );
             if ( ! $api_key ) return [ 'error' => 'Gemini API key not configured.' ];
 
-            $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' . $api_key;
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=' . $api_key;
 
             $response = wp_remote_post( $url, [
                 'timeout' => 120,
