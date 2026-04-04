@@ -3,14 +3,14 @@
  * Plugin Name: Claude Content Generator
  * Plugin URI:  https://offgrid.design
  * Description: Generate SEO-optimised articles using Claude AI and publish directly to WordPress with Yoast SEO fields.
- * Version:     1.2.0
+ * Version:     1.3.0
  * Author:      OFFGRID
  * License:     GPL2
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'CCG_VERSION', '1.2.0' );
+define( 'CCG_VERSION', '1.3.0' );
 define( 'CCG_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CCG_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
@@ -178,13 +178,13 @@ function ccg_generator_page() {
                 <h2 class="ccg-section-title">Article Settings</h2>
 
                 <div class="ccg-field">
-                    <label>Topic / Tajuk Umum <span class="req">*</span></label>
+                    <label>Topic / Tajuk Umum <span class="ccg-opt">(optional if category selected)</span></label>
                     <input type="text" id="ccg-topic" class="ccg-input"
                         placeholder="e.g. Benefits of proofreading for postgraduate students" />
                 </div>
 
                 <div class="ccg-field">
-                    <label>Target Keyword / Keyphrase <span class="req">*</span></label>
+                    <label>Target Keyword / Keyphrase <span class="ccg-opt">(optional if category selected)</span></label>
                     <input type="text" id="ccg-keyword" class="ccg-input"
                         placeholder="e.g. academic proofreading Malaysia" />
                 </div>
@@ -326,8 +326,9 @@ function ccg_ajax_generate() {
     $notes       = sanitize_textarea_field( $_POST['notes'] ?? '' );
     $category_id = intval( $_POST['category'] ?? 0 );
 
-    if ( ! $topic || ! $keyword ) {
-        wp_send_json_error( 'Topic and keyword are required.' );
+    // Require either topic+keyword OR a category
+    if ( ! $category_id && ( ! $topic || ! $keyword ) ) {
+        wp_send_json_error( 'Sila pilih category, atau isi Topic dan Target Keyword.' );
     }
 
     $api_key = get_option( 'ccg_api_key', '' );
@@ -344,14 +345,54 @@ function ccg_ajax_generate() {
         }
     }
 
-    $category_section = $category_name ? "\nCategory: {$category_name}" : '';
-    $notes_section    = $notes ? "\nAdditional notes: {$notes}" : '';
+    $notes_section = $notes ? "\nAdditional notes: {$notes}" : '';
 
-    $prompt = <<<PROMPT
+    // Build prompt — category-only mode vs explicit topic+keyword mode
+    if ( $category_name && ! $topic && ! $keyword ) {
+        $prompt = <<<PROMPT
+You are an expert SEO content writer. Choose a suitable, high-value blog topic and target SEO keyphrase for the category "{$category_name}", then write a complete, SEO-optimised article.
+
+Language: {$language}
+Approximate word count: {$wordcount} words
+Writing tone: {$tone}{$notes_section}
+
+Category behaviour:
+- "Academic" / "Akademik" → formal and precise
+- "Tips" / "Tutorial" → practical and conversational
+- "News" / "Berita" → neutral and factual
+- "Review" / "Ulasan" → evaluative and balanced
+- Apply the appropriate style for "{$category_name}"
+
+Requirements:
+- Pick a specific, search-worthy topic relevant to the category
+- Choose a focus keyphrase with clear search intent
+- Use the focus keyphrase naturally in the title, first paragraph, at least one H2, and throughout the content
+- Write well-structured HTML using <h2>, <h3>, <p>, <ul>, <li> tags only (no <html>, <head>, <body>)
+- Include a compelling introduction and a clear conclusion
+- Meta description must be 140-160 characters
+- Excerpt must be 2-3 sentences, max 55 words
+- Slug must be URL-friendly (lowercase, hyphens only, max 60 chars)
+- Provide 3-5 keyphrase synonyms/related terms for Yoast SEO
+
+Return ONLY valid JSON with NO markdown, NO backticks, NO extra text. Exactly this structure:
+{
+  "title": "Full article title",
+  "slug": "url-friendly-slug",
+  "content": "<h2>First Section</h2><p>Content...</p>",
+  "excerpt": "Short excerpt 2-3 sentences.",
+  "focus_keyphrase": "exact keyphrase",
+  "meta_description": "140-160 char meta description with keyphrase.",
+  "synonyms": ["synonym 1", "synonym 2", "synonym 3"]
+}
+PROMPT;
+    } else {
+        $topic_line    = $topic ? "\nTopic: {$topic}" : '';
+        $keyword_line  = $keyword ? "\nTarget focus keyphrase: {$keyword}" : "\nChoose a suitable target focus keyphrase based on the topic and category.";
+        $category_section = $category_name ? "\nCategory: {$category_name}" : '';
+
+        $prompt = <<<PROMPT
 You are an expert SEO content writer. Write a complete, SEO-optimised blog article based on the following details:
-
-Topic: {$topic}
-Target focus keyphrase: {$keyword}
+{$topic_line}{$keyword_line}
 Language: {$language}
 Approximate word count: {$wordcount} words
 Writing tone: {$tone}{$category_section}{$notes_section}
@@ -377,6 +418,7 @@ Return ONLY valid JSON with NO markdown, NO backticks, NO extra text. Exactly th
   "synonyms": ["synonym 1", "synonym 2", "synonym 3"]
 }
 PROMPT;
+    }
 
     $response = wp_remote_post( 'https://api.anthropic.com/v1/messages', [
         'timeout' => 120,

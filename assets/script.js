@@ -59,8 +59,9 @@
         const topic    = $('#ccg-topic').val().trim();
         const keyword  = $('#ccg-keyword').val().trim();
 
-        if (!topic || !keyword) {
-            alert('Sila isi Topic dan Target Keyword.');
+        const category = $('#ccg-category').val();
+        if (!category && (!topic || !keyword)) {
+            alert('Sila pilih Category, atau isi Topic dan Target Keyword.');
             return;
         }
 
