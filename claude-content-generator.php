@@ -20,7 +20,6 @@ function ccg_activate() {
     add_option( 'ccg_provider', 'claude-sonnet' );
     add_option( 'ccg_api_key', '' );
     add_option( 'ccg_openai_key', '' );
-    add_option( 'ccg_gemini_key', '' );
     add_option( 'ccg_default_status', 'draft' );
     add_option( 'ccg_default_language', 'English' );
 }
@@ -32,7 +31,6 @@ function ccg_providers() {
         'claude-haiku'  => [ 'label' => 'Claude Haiku 4.5',   'group' => 'Claude (Anthropic)' ],
         'gpt-4o-mini'   => [ 'label' => 'GPT-4o mini',        'group' => 'OpenAI' ],
         'gpt-4o'        => [ 'label' => 'GPT-4o',             'group' => 'OpenAI' ],
-        'gemini-flash'  => [ 'label' => 'Gemini 2.0 Flash',   'group' => 'Google' ],
     ];
 }
 
@@ -93,27 +91,6 @@ function ccg_call_provider( $prompt, $provider ) {
             $body = json_decode( wp_remote_retrieve_body( $response ), true );
             if ( isset( $body['error'] ) ) return [ 'error' => 'OpenAI error: ' . $body['error']['message'] ];
             return [ 'text' => $body['choices'][0]['message']['content'] ?? '' ];
-        }
-
-        case 'gemini-flash': {
-            $api_key = get_option( 'ccg_gemini_key', '' );
-            if ( ! $api_key ) return [ 'error' => 'Gemini API key not configured.' ];
-
-            $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' . $api_key;
-
-            $response = wp_remote_post( $url, [
-                'timeout' => 120,
-                'headers' => [ 'content-type' => 'application/json' ],
-                'body'    => wp_json_encode([
-                    'contents'       => [ [ 'parts' => [ [ 'text' => $prompt ] ] ] ],
-                    'generationConfig' => [ 'maxOutputTokens' => 4000 ],
-                ]),
-            ]);
-
-            if ( is_wp_error( $response ) ) return [ 'error' => 'Request failed: ' . $response->get_error_message() ];
-            $body = json_decode( wp_remote_retrieve_body( $response ), true );
-            if ( isset( $body['error'] ) ) return [ 'error' => 'Gemini error: ' . $body['error']['message'] ];
-            return [ 'text' => $body['candidates'][0]['content']['parts'][0]['text'] ?? '' ];
         }
 
         default:
@@ -187,7 +164,6 @@ function ccg_settings_page() {
         update_option( 'ccg_provider',      sanitize_text_field( $_POST['ccg_provider'] ) );
         update_option( 'ccg_api_key',       sanitize_text_field( $_POST['ccg_api_key'] ) );
         update_option( 'ccg_openai_key',    sanitize_text_field( $_POST['ccg_openai_key'] ) );
-        update_option( 'ccg_gemini_key',    sanitize_text_field( $_POST['ccg_gemini_key'] ) );
         update_option( 'ccg_default_status',   sanitize_text_field( $_POST['ccg_default_status'] ) );
         update_option( 'ccg_default_language', sanitize_text_field( $_POST['ccg_default_language'] ) );
         echo '<div class="ccg-notice success">✓ Settings saved.</div>';
@@ -195,7 +171,6 @@ function ccg_settings_page() {
     $provider    = get_option( 'ccg_provider', 'claude-sonnet' );
     $api_key     = get_option( 'ccg_api_key', '' );
     $openai_key  = get_option( 'ccg_openai_key', '' );
-    $gemini_key  = get_option( 'ccg_gemini_key', '' );
     $status      = get_option( 'ccg_default_status', 'draft' );
     $language    = get_option( 'ccg_default_language', 'English' );
     $providers   = ccg_providers();
@@ -251,14 +226,6 @@ function ccg_settings_page() {
                     class="ccg-input" autocomplete="off" />
                 <span class="ccg-hint">platform.openai.com → API Keys</span>
             </div>
-            <div class="ccg-field">
-                <label>Gemini API Key <span class="ccg-opt">(Free tier available)</span></label>
-                <input type="password" name="ccg_gemini_key"
-                    placeholder="AIza..."
-                    value="<?php echo esc_attr( $gemini_key ); ?>"
-                    class="ccg-input" autocomplete="off" />
-                <span class="ccg-hint">aistudio.google.com → Get API Key — free tier: 15 req/min</span>
-            </div>
 
             <h3 class="ccg-section-title">Defaults</h3>
             <div class="ccg-row">
@@ -301,7 +268,6 @@ function ccg_generator_page() {
     $provider    = get_option( 'ccg_provider', 'claude-sonnet' );
     $api_key     = get_option( 'ccg_api_key', '' );
     $openai_key  = get_option( 'ccg_openai_key', '' );
-    $gemini_key  = get_option( 'ccg_gemini_key', '' );
     $status      = get_option( 'ccg_default_status', 'draft' );
     $lang        = get_option( 'ccg_default_language', 'English' );
     $providers   = ccg_providers();
@@ -309,7 +275,6 @@ function ccg_generator_page() {
     $active_key = match ( $provider ) {
         'claude-sonnet', 'claude-haiku' => $api_key,
         'gpt-4o', 'gpt-4o-mini'        => $openai_key,
-        'gemini-flash'                  => $gemini_key,
         default                         => '',
     };
     $provider_label = $providers[ $provider ]['label'] ?? $provider;
